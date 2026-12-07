@@ -1,0 +1,2665 @@
+<!DOCTYPE html>
+<html lang="en" data-os="windows" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniOS — Multi-OS Web Desktop & Python Studio</title>
+  <style>
+    :root {
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --bg-window: rgba(24, 26, 32, 0.88);
+      --bg-window-solid: #181a20;
+      --bg-sidebar: rgba(18, 20, 26, 0.78);
+      --bg-bar: rgba(16, 18, 24, 0.82);
+      --bg-card: rgba(255, 255, 255, 0.05);
+      --bg-hover: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.12);
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --shadow-win: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      --radius-win: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      --font-mono: "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, monospace;
+      --wallpaper: radial-gradient(circle at 20% 25%, #1d4ed8 0%, transparent 45%),
+                   radial-gradient(circle at 80% 75%, #7c3aed 0%, transparent 45%),
+                   radial-gradient(circle at 50% 50%, #0f172a 0%, #05070d 100%);
+    }
+
+    html[data-theme="light"] {
+      --bg-window: rgba(250, 251, 254, 0.9);
+      --bg-window-solid: #fafbfe;
+      --bg-sidebar: rgba(238, 241, 248, 0.85);
+      --bg-bar: rgba(244, 246, 252, 0.85);
+      --bg-card: rgba(0, 0, 0, 0.04);
+      --bg-hover: rgba(0, 0, 0, 0.08);
+      --border: rgba(0, 0, 0, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #4b5563;
+      --shadow-win: 0 20px 50px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+
+    html[data-os="ubuntu"] {
+      --accent: #e95420;
+      --accent-hover: #c74315;
+      --accent-soft: rgba(233, 84, 32, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: #05070d;
+    }
+
+    /* Boot & Lock Screens */
+    #boot-screen, #lock-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #07090f;
+      color: #fff;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #boot-screen.hidden, #lock-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .boot-logo {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-size: 34px;
+      font-weight: 800;
+      box-shadow: 0 0 50px rgba(59, 130, 246, 0.45);
+      margin-bottom: 24px;
+      animation: pulse 1.8s infinite ease-in-out;
+    }
+    .boot-bar {
+      width: 220px;
+      height: 4px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .boot-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #a855f7);
+      animation: loadBoot 1.2s forwards cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes loadBoot { to { width: 100%; } }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+    #lock-screen {
+      background: var(--wallpaper);
+      background-size: cover;
+      backdrop-filter: blur(24px);
+    }
+    .lock-card {
+      background: rgba(15, 18, 26, 0.65);
+      backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 36px 48px;
+      border-radius: 24px;
+      text-align: center;
+      box-shadow: 0 30px 70px rgba(0,0,0,0.5);
+    }
+    .lock-avatar {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-size: 34px;
+      font-weight: 700;
+    }
+
+    /* Desktop Surface */
+    #desktop {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--wallpaper);
+      background-size: cover;
+      background-position: center;
+      overflow: hidden;
+      transition: background 0.5s ease;
+    }
+
+    /* Top Bar (macOS & Ubuntu modes) */
+    #top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 30px;
+      background: var(--bg-bar);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      font-size: 12.5px;
+      font-weight: 500;
+      z-index: 9000;
+    }
+    html[data-os="macos"] #top-bar,
+    html[data-os="ubuntu"] #top-bar {
+      display: flex;
+    }
+    .top-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .top-bar-item {
+      cursor: pointer;
+      padding: 2px 7px;
+      border-radius: 5px;
+      transition: background 0.15s;
+    }
+    .top-bar-item:hover { background: var(--bg-hover); }
+
+    /* Desktop Icons Grid */
+    #desktop-icons {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(auto-fill, 96px);
+      gap: 10px;
+      height: calc(100% - 80px);
+      z-index: 10;
+    }
+    html[data-os="macos"] #desktop-icons {
+      top: 44px;
+      left: auto;
+      right: 18px;
+    }
+    html[data-os="ubuntu"] #desktop-icons {
+      top: 44px;
+      left: 84px;
+    }
+
+    .desk-icon {
+      width: 86px;
+      height: 90px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 6px;
+      text-align: center;
+      border: 1px solid transparent;
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .desk-icon:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .desk-icon:active { transform: scale(0.95); }
+    .desk-icon-img {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+    }
+    .desk-icon span {
+      font-size: 11.5px;
+      color: #fff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      line-height: 1.2;
+      word-break: break-word;
+    }
+
+    /* Windows Container & Window Chrome */
+    #windows-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .os-window {
+      position: absolute;
+      min-width: 340px;
+      min-height: 240px;
+      background: var(--bg-window);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      border-radius: var(--radius-win);
+      box-shadow: var(--shadow-win);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      pointer-events: auto;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .os-window.minimized {
+      opacity: 0;
+      transform: scale(0.92) translateY(20px);
+      pointer-events: none;
+    }
+    .os-window.maximized {
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: calc(100% - 48px) !important;
+      border-radius: 0 !important;
+    }
+    html[data-os="macos"] .os-window.maximized {
+      top: 30px !important;
+      height: calc(100% - 30px) !important;
+    }
+    html[data-os="ubuntu"] .os-window.maximized {
+      top: 30px !important;
+      left: 64px !important;
+      width: calc(100% - 64px) !important;
+      height: calc(100% - 30px) !important;
+    }
+
+    .win-titlebar {
+      height: 38px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      cursor: grab;
+      flex-shrink: 0;
+    }
+    .win-titlebar:active { cursor: grabbing; }
+    .win-title-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .win-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    html[data-os="macos"] .win-titlebar {
+      flex-direction: row-reverse;
+    }
+    html[data-os="macos"] .win-controls {
+      flex-direction: row-reverse;
+    }
+    .win-btn {
+      width: 28px;
+      height: 24px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.15s;
+    }
+    .win-btn:hover { background: var(--bg-hover); }
+    .win-btn.close:hover { background: #ef4444; color: #fff; }
+
+    /* macOS Traffic Lights */
+    html[data-os="macos"] .win-btn {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      font-size: 0;
+      padding: 0;
+    }
+    html[data-os="macos"] .win-btn.close { background: #ff5f56; }
+    html[data-os="macos"] .win-btn.max { background: #27c93f; }
+    html[data-os="macos"] .win-btn.min { background: #ffbd2e; }
+
+    .win-body {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      user-select: text;
+    }
+
+    .win-resize-handle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 16px;
+      height: 16px;
+      cursor: nwse-resize;
+      z-index: 20;
+    }
+
+    /* Taskbar / Dock */
+    #taskbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 48px;
+      background: var(--bg-bar);
+      backdrop-filter: blur(24px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      z-index: 9500;
+      transition: all 0.25s ease;
+    }
+
+    /* macOS Dock Styling */
+    html[data-os="macos"] #taskbar {
+      left: 50%;
+      right: auto;
+      bottom: 10px;
+      transform: translateX(-50%);
+      height: 58px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 0 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    html[data-os="macos"] #taskbar-left,
+    html[data-os="macos"] #taskbar-right {
+      display: none;
+    }
+
+    /* Ubuntu Left Dock Styling */
+    html[data-os="ubuntu"] #taskbar {
+      top: 30px;
+      bottom: 0;
+      left: 0;
+      right: auto;
+      width: 64px;
+      height: calc(100% - 30px);
+      flex-direction: column;
+      border-top: none;
+      border-right: 1px solid var(--border);
+      padding: 12px 0;
+      background: rgba(24, 12, 24, 0.85);
+    }
+    html[data-os="ubuntu"] #taskbar-center {
+      flex-direction: column;
+    }
+    html[data-os="ubuntu"] #taskbar-left,
+    html[data-os="ubuntu"] #taskbar-right {
+      display: none;
+    }
+
+    #taskbar-center {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tb-app-btn {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .tb-app-btn:hover {
+      background: var(--bg-hover);
+      transform: translateY(-2px);
+    }
+    html[data-os="macos"] .tb-app-btn {
+      width: 44px;
+      height: 44px;
+    }
+    html[data-os="macos"] .tb-app-btn:hover {
+      transform: translateY(-6px) scale(1.16);
+    }
+    .tb-app-btn.active {
+      background: var(--bg-card);
+    }
+    .tb-app-btn.running::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      width: 6px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+    .tb-app-btn.active::after {
+      width: 14px;
+    }
+
+    .tray-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .tray-pill {
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s;
+    }
+    .tray-pill:hover { background: var(--bg-hover); }
+
+    /* Start Menu */
+    #start-menu {
+      position: fixed;
+      bottom: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      width: 520px;
+      max-width: calc(100vw - 24px);
+      background: var(--bg-window);
+      backdrop-filter: blur(28px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-win);
+      padding: 20px;
+      z-index: 9600;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.18s ease;
+    }
+    #start-menu.open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+    }
+    html[data-os="ubuntu"] #start-menu {
+      left: 76px;
+      bottom: 14px;
+      transform: translateX(-14px);
+    }
+    html[data-os="ubuntu"] #start-menu.open {
+      transform: translateX(0);
+    }
+
+    .start-search {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 13.5px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .start-search:focus { border-color: var(--accent); }
+    .start-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .start-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      padding: 12px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-align: center;
+      font-size: 12px;
+      transition: background 0.15s;
+    }
+    .start-item:hover { background: var(--bg-hover); }
+    .start-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+
+    /* Context Menu */
+    #context-menu {
+      position: fixed;
+      width: 210px;
+      background: var(--bg-window-solid);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: var(--shadow-win);
+      z-index: 9800;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ctx-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ctx-item:hover { background: var(--accent); color: #fff; }
+    .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    /* App-Specific UI Components */
+    .btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #f87171;
+    }
+    .btn-danger:hover { background: #ef4444; color: #fff; }
+
+    /* Terminal Styling */
+    .term-container {
+      flex: 1;
+      background: #0c0e14;
+      color: #e5e7eb;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    html[data-os="ubuntu"] .term-container { background: #300a24; }
+    html[data-os="windows"] .term-container { background: #012456; }
+    html[data-os="macos"] .term-container { background: #111318; }
+
+    .term-output {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .term-input-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .term-prompt {
+      color: #34d399;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    html[data-os="windows"] .term-prompt { color: #facc15; }
+    html[data-os="macos"] .term-prompt { color: #60a5fa; }
+    .term-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+    .matrix-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      z-index: 5;
+    }
+
+    /* Python IDE Styling */
+    .py-layout {
+      display: flex;
+      flex: 1;
+      height: 100%;
+      overflow: hidden;
+    }
+    .py-sidebar {
+      width: 190px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      gap: 6px;
+      overflow-y: auto;
+    }
+    .py-file-item {
+      padding: 6px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .py-file-item:hover { background: var(--bg-hover); }
+    .py-file-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .py-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .py-toolbar {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .py-editor-wrap {
+      flex: 1.2;
+      display: flex;
+      background: #0f1117;
+      position: relative;
+      overflow: hidden;
+    }
+    .py-lines {
+      width: 42px;
+      padding: 12px 6px;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.5;
+      color: #6b7280;
+      background: #0b0d12;
+      border-right: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+    }
+    .py-textarea {
+      flex: 1;
+      padding: 12px;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: #e5e7eb;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.5;
+      tab-size: 4;
+      white-space: pre;
+      overflow: auto;
+    }
+    .py-console {
+      flex: 0.9;
+      border-top: 1px solid var(--border);
+      background: #090b10;
+      display: flex;
+      flex-direction: column;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+    .py-console-header {
+      padding: 5px 12px;
+      background: rgba(255,255,255,0.04);
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: #9ca3af;
+    }
+    .py-console-out {
+      flex: 1;
+      padding: 10px 12px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: #d1d5db;
+    }
+    .py-repl-bar {
+      display: flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      gap: 8px;
+      background: #0d1017;
+    }
+    .py-repl-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #60a5fa;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    /* Settings App */
+    .settings-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .settings-nav {
+      width: 200px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .set-nav-item {
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .set-nav-item:hover { background: var(--bg-hover); }
+    .set-nav-item.active { background: var(--accent); color: #fff; font-weight: 600; }
+    .settings-content {
+      flex: 1;
+      padding: 22px 26px;
+      overflow-y: auto;
+    }
+    .set-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .os-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .os-choice {
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .os-choice:hover { border-color: var(--accent); }
+    .os-choice.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .wallpaper-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .wp-swatch {
+      height: 68px;
+      border-radius: 10px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      display: flex;
+      align-items: flex-end;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
+    .wp-swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+
+    /* Explorer */
+    .exp-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+      gap: 12px;
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+      align-content: start;
+    }
+    .exp-item {
+      padding: 12px 8px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 12px;
+      border: 1px solid transparent;
+    }
+    .exp-item:hover { background: var(--bg-hover); border-color: var(--border); }
+
+    /* Calculator */
+    .calc-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 14px;
+      flex: 1;
+    }
+    .calc-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .calc-btn:hover { background: var(--bg-hover); }
+    .calc-btn.op { background: var(--accent-soft); color: var(--accent); }
+    .calc-btn.eq { background: var(--accent); color: #fff; }
+
+    /* Minesweeper */
+    .mine-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 28px);
+      gap: 3px;
+      justify-content: center;
+      margin: 14px auto;
+    }
+    .mine-cell {
+      width: 28px;
+      height: 28px;
+      border-radius: 5px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .mine-cell.revealed {
+      background: rgba(0,0,0,0.25);
+      cursor: default;
+    }
+    .mine-cell.mine { background: #ef4444; color: #fff; }
+
+    /* Toast Notification */
+    #toast-container {
+      position: fixed;
+      bottom: 60px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 9900;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-window-solid);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      box-shadow: var(--shadow-win);
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+
+  <!-- Boot Screen -->
+  <div id="boot-screen">
+    <div class="boot-logo">Ω</div>
+    <div style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">OmniOS WebDesktop</div>
+    <div style="font-size: 12px; color: #9ca3af; margin-top: 4px;">Initializing Kernel, Virtual FS & Python 3.14 WASM...</div>
+    <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+  </div>
+
+  <!-- Lock Screen -->
+  <div id="lock-screen" class="hidden">
+    <div class="lock-card">
+      <div class="lock-avatar">A</div>
+      <div style="font-size: 20px; font-weight: 700;">Admin User</div>
+      <div id="lock-clock" style="font-size: 13px; color: #d1d5db; margin: 6px 0 20px;"></div>
+      <button class="btn btn-primary" style="padding: 10px 26px; font-size: 14px;" onclick="unlockOS()">Sign In</button>
+    </div>
+  </div>
+
+  <!-- Desktop Environment -->
+  <div id="desktop" oncontextmenu="showDesktopContext(event)">
+    
+    <!-- Top Bar for macOS & Ubuntu Modes -->
+    <div id="top-bar">
+      <div class="top-bar-group">
+        <span class="top-bar-item" style="font-weight: 700;" onclick="toggleStartMenu()" id="top-os-brand"> OmniOS</span>
+        <span class="top-bar-item" id="top-active-app">Finder</span>
+        <span class="top-bar-item" onclick="openApp('python')">Python Studio</span>
+        <span class="top-bar-item" onclick="openApp('terminal')">Terminal</span>
+        <span class="top-bar-item" onclick="openApp('settings')">Settings</span>
+      </div>
+      <div class="top-bar-group">
+        <span class="top-bar-item" id="py-status-top" onclick="openApp('python')">🐍 Python Ready</span>
+        <span class="top-bar-item" onclick="openApp('settings')">⚙️</span>
+        <span class="top-bar-item" id="top-clock">12:00 PM</span>
+      </div>
+    </div>
+
+    <!-- Desktop Shortcuts -->
+    <div id="desktop-icons"></div>
+
+    <!-- Windows Layer -->
+    <div id="windows-layer"></div>
+
+    <!-- Start / App Launcher Menu -->
+    <div id="start-menu">
+      <input type="text" class="start-search" id="start-search-input" placeholder="Search apps, Python scripts, or type 'settings'..." oninput="filterStartMenu(this.value)" />
+      <div style="font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px;">Pinned Applications</div>
+      <div class="start-grid" id="start-grid"></div>
+      <div class="start-footer">
+        <div style="display:flex; align-items:center; gap:9px;">
+          <div style="width:28px;height:28px;border-radius:50%;background:var(--accent);display:grid;place-items:center;color:#fff;font-weight:700;">A</div>
+          <div>
+            <div style="font-weight:600;">Admin</div>
+            <div style="font-size:11px;color:var(--text-secondary);" id="start-os-label">Windows 11 Pro WebEdition</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" onclick="openApp('settings'); toggleStartMenu();">⚙️ Settings</button>
+          <button class="btn" onclick="lockOS()">🔒 Lock</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Context Menu -->
+    <div id="context-menu">
+      <div class="ctx-item" onclick="openApp('terminal'); hideContext();"><span>💻 Open Terminal</span></div>
+      <div class="ctx-item" onclick="openApp('python'); hideContext();"><span>🐍 Open Python Studio</span></div>
+      <div class="ctx-item" onclick="createNewFilePrompt('/home/user/Desktop'); hideContext();"><span>📄 New File on Desktop</span></div>
+      <div class="ctx-item" onclick="createNewFolderPrompt('/home/user/Desktop'); hideContext();"><span>📁 New Folder</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" onclick="cycleOSMode(); hideContext();"><span>🔄 Switch OS Skin</span></div>
+      <div class="ctx-item" onclick="openApp('settings'); hideContext();"><span>⚙️ Personalize / Settings</span></div>
+    </div>
+
+    <!-- Bottom Taskbar / Dock -->
+    <div id="taskbar">
+      <div id="taskbar-left" class="tray-group">
+        <div class="tray-pill" onclick="openApp('terminal')" title="Open Terminal">
+          <span>💻</span><span style="font-weight:600;">Shell</span>
+        </div>
+      </div>
+      <div id="taskbar-center"></div>
+      <div id="taskbar-right" class="tray-group">
+        <div class="tray-pill" onclick="openApp('python')" id="py-status-tray" title="Python 3.14 WASM Status">
+          <span>🐍</span><span id="py-badge-text">Loading Py...</span>
+        </div>
+        <div class="tray-pill" onclick="openApp('settings')" title="Open Settings">
+          <span>⚙️</span>
+        </div>
+        <div class="tray-pill" onclick="toggleTheme()" title="Toggle Light/Dark Theme">
+          <span id="theme-icon">🌙</span>
+        </div>
+        <div class="tray-pill" style="text-align:right; line-height:1.2;" onclick="openApp('taskmgr')">
+          <div>
+            <div id="tray-time" style="font-weight:600;">12:00 PM</div>
+            <div id="tray-date" style="font-size:10.5px; color:var(--text-secondary);">Dec 7, 2026</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+  </div>
+
+  <!-- Real Python 3.14 WebAssembly Runtime (Pyodide CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/pyodide@314.0.8/pyodide.min.js"></script>
+
+  <script>
+    /* =========================================================================
+       1. VIRTUAL PERSISTENT FILESYSTEM (VFS)
+       ========================================================================= */
+    const DEFAULT_VFS = {
+      "/": { type: "dir", children: ["home", "System"] },
+      "/System": { type: "dir", children: ["kernel.sys", "os.conf"] },
+      "/System/kernel.sys": { type: "file", content: "OmniOS WebKernel v4.2 (WASM-Python3.14 + MultiShell)" },
+      "/System/os.conf": { type: "file", content: "ARCH=wasm64\nSHELLS=powershell,zsh,bash\nGUI=adaptive" },
+      "/home": { type: "dir", children: ["user"] },
+      "/home/user": { type: "dir", children: ["Desktop", "Documents", "Projects"] },
+      "/home/user/Desktop": { type: "dir", children: ["welcome.txt"] },
+      "/home/user/Desktop/welcome.txt": {
+        type: "file",
+        content: "Welcome to OmniOS!\n\nTry these commands in the Terminal:\n  settings          -> Open OS Settings\n  os macos          -> Switch UI to macOS\n  os ubuntu         -> Switch UI to Ubuntu Linux\n  os windows        -> Switch UI to Windows 11\n  python hello.py   -> Run real Python in browser\n  neofetch          -> View system specs\n  matrix            -> Digital rain easter egg"
+      },
+      "/home/user/Documents": { type: "dir", children: ["notes.md"] },
+      "/home/user/Documents/notes.md": {
+        type: "file",
+        content: "# Project Roadmap\n- [x] Real CPython 3.14 via WebAssembly\n- [x] Multi-OS Terminal (Windows / macOS / Linux)\n- [x] Persistent Virtual Filesystem\n- [ ] Build something awesome!"
+      },
+      "/home/user/Projects": { type: "dir", children: ["hello.py", "primes_benchmark.py", "mandala.py"] },
+      "/home/user/Projects/hello.py": {
+        type: "file",
+        content: `import sys, platform, math
+
+print("==========================================")
+print("   🐍 Real Python Running in Your Browser!")
+print("==========================================")
+print(f"Python Version : {sys.version.split()[0]}")
+print(f"Platform       : {platform.platform()}")
+print(f"Pi (15 digits) : {math.pi:.15f}")
+
+squares = [x**2 for x in range(1, 11)]
+print("Squares 1..10  :", squares)
+`
+      },
+      "/home/user/Projects/primes_benchmark.py": {
+        type: "file",
+        content: `import time
+
+def sieve(n):
+    flags = [True] * (n + 1)
+    flags[0] = flags[1] = False
+    for i in range(2, int(n**0.5) + 1):
+        if flags[i]:
+            flags[i*i : n+1 : i] = [False] * len(range(i*i, n+1, i))
+    return [i for i, is_p in enumerate(flags) if is_p]
+
+t0 = time.time()
+primes = sieve(100_000)
+dt = (time.time() - t0) * 1000
+print(f"Found {len(primes)} primes up to 100,000 in {dt:.2f} ms!")
+print("Largest 10 primes:", primes[-10:])
+`
+      },
+      "/home/user/Projects/mandala.py": {
+        type: "file",
+        content: `import math
+
+width, height = 44, 21
+for y in range(height):
+    line = ""
+    for x in range(width):
+        nx = (x - width / 2) / (width / 4)
+        ny = (y - height / 2) / (height / 2)
+        r = math.hypot(nx, ny)
+        a = math.atan2(ny, nx)
+        val = math.sin(r * 6 - math.cos(a * 5))
+        chars = " .:-=+*#%@"
+        idx = int((val + 1) / 2 * (len(chars) - 1))
+        line += chars[idx]
+    print(line)
+`
+      }
+    };
+
+    let VFS = JSON.parse(localStorage.getItem("omnios_vfs_v1") || "null") || structuredClone(DEFAULT_VFS);
+    function saveVFS() {
+      localStorage.setItem("omnios_vfs_v1", JSON.stringify(VFS));
+    }
+
+    function normalizePath(cwd, target) {
+      if (!target || target === ".") return cwd;
+      if (target === "~") return "/home/user";
+      if (target.startsWith("~/")) target = "/home/user/" + target.slice(2);
+      // Support Windows-style slashes or C:\Users\Admin
+      target = target.replace(/\\/g, "/");
+      if (/^c:\/users\/admin/i.test(target)) {
+        target = "/home/user" + target.slice(14);
+      } else if (/^c:\//i.test(target)) {
+        target = target.slice(2);
+      }
+      const raw = target.startsWith("/") ? target : (cwd === "/" ? "/" + target : cwd + "/" + target);
+      const parts = raw.split("/").filter(Boolean);
+      const stack = [];
+      for (const p of parts) {
+        if (p === "..") stack.pop();
+        else if (p !== ".") stack.push(p);
+      }
+      return "/" + stack.join("/");
+    }
+
+    function vfsWriteFile(path, content) {
+      const parent = path.substring(0, path.lastIndexOf("/")) || "/";
+      const name = path.substring(path.lastIndexOf("/") + 1);
+      if (!VFS[parent] || VFS[parent].type !== "dir") return false;
+      if (!VFS[parent].children.includes(name)) VFS[parent].children.push(name);
+      VFS[path] = { type: "file", content };
+      saveVFS();
+      return true;
+    }
+
+    function vfsMkdir(path) {
+      if (VFS[path]) return false;
+      const parent = path.substring(0, path.lastIndexOf("/")) || "/";
+      const name = path.substring(path.lastIndexOf("/") + 1);
+      if (!VFS[parent] || VFS[parent].type !== "dir") return false;
+      VFS[parent].children.push(name);
+      VFS[path] = { type: "dir", children: [] };
+      saveVFS();
+      return true;
+    }
+
+    function vfsDelete(path) {
+      if (!VFS[path] || path === "/" || path === "/home" || path === "/home/user") return false;
+      if (VFS[path].type === "dir") {
+        for (const child of [...VFS[path].children]) {
+          vfsDelete((path === "/" ? "" : path) + "/" + child);
+        }
+      }
+      const parent = path.substring(0, path.lastIndexOf("/")) || "/";
+      const name = path.substring(path.lastIndexOf("/") + 1);
+      if (VFS[parent]) {
+        VFS[parent].children = VFS[parent].children.filter(c => c !== name);
+      }
+      delete VFS[path];
+      saveVFS();
+      return true;
+    }
+
+    /* =========================================================================
+       2. REAL PYTHON 3.14 ENGINE (PYODIDE WEBASSEMBLY)
+       ========================================================================= */
+    let pyodideInstance = null;
+    let pyodideReadyPromise = null;
+    let activePyOutputCallback = (txt) => console.log(txt);
+
+    async function initPyodideRuntime() {
+      if (pyodideReadyPromise) return pyodideReadyPromise;
+      pyodideReadyPromise = (async () => {
+        try {
+          const py = await loadPyodide({
+            indexURL: "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/"
+          });
+          py.setStdout({ batched: (msg) => activePyOutputCallback(msg + "\n") });
+          py.setStderr({ batched: (msg) => activePyOutputCallback("[stderr] " + msg + "\n") });
+          pyodideInstance = py;
+          document.getElementById("py-badge-text").textContent = "Python 3.14";
+          document.getElementById("py-status-top").textContent = "🐍 Python 3.14";
+          notify("Python 3.14 WebAssembly runtime ready!");
+          return py;
+        } catch (err) {
+          document.getElementById("py-badge-text").textContent = "Py Offline";
+          console.error("Pyodide load error:", err);
+          return null;
+        }
+      })();
+      return pyodideReadyPromise;
+    }
+
+    async function executePythonCode(code, onOutput) {
+      activePyOutputCallback = onOutput;
+      if (!pyodideInstance) {
+        onOutput("⏳ Initializing Python 3.14 WebAssembly runtime (first load caches locally)...\n");
+        await initPyodideRuntime();
+      }
+      if (!pyodideInstance) {
+        onOutput("❌ Error: Could not load Pyodide CDN. Check internet connection.\n");
+        return;
+      }
+      try {
+        // Sync VFS files into Pyodide virtual FS so Python open('file.py') works!
+        for (const [p, node] of Object.entries(VFS)) {
+          if (node.type === "dir" && p !== "/") {
+            try { pyodideInstance.FS.mkdirTree(p); } catch (_) {}
+          }
+        }
+        for (const [p, node] of Object.entries(VFS)) {
+          if (node.type === "file") {
+            try { pyodideInstance.FS.writeFile(p, node.content); } catch (_) {}
+          }
+        }
+        const result = await pyodideInstance.runPythonAsync(code);
+        if (result !== undefined && result !== null) {
+          onOutput(String(result) + "\n");
+        }
+      } catch (err) {
+        onOutput(String(err) + "\n");
+      }
+    }
+
+    /* =========================================================================
+       3. OS STATE, APPS REGISTRY & WINDOW MANAGER
+       ========================================================================= */
+    const APPS = {
+      python: {
+        id: "python",
+        title: "Python Studio IDE",
+        icon: "🐍",
+        bg: "linear-gradient(135deg, #2563eb, #f59e0b)",
+        width: 820,
+        height: 540
+      },
+      terminal: {
+        id: "terminal",
+        title: "OmniShell Terminal",
+        icon: "💻",
+        bg: "linear-gradient(135deg, #111827, #374151)",
+        width: 720,
+        height: 460
+      },
+      explorer: {
+        id: "explorer",
+        title: "File Explorer",
+        icon: "📁",
+        bg: "linear-gradient(135deg, #f59e0b, #d97706)",
+        width: 680,
+        height: 440
+      },
+      settings: {
+        id: "settings",
+        title: "System Settings",
+        icon: "⚙️",
+        bg: "linear-gradient(135deg, #4b5563, #1f2937)",
+        width: 720,
+        height: 480
+      },
+      notepad: {
+        id: "notepad",
+        title: "Notepad Editor",
+        icon: "📝",
+        bg: "linear-gradient(135deg, #0ea5e9, #0284c7)",
+        width: 600,
+        height: 420
+      },
+      calc: {
+        id: "calc",
+        title: "Calculator",
+        icon: "🧮",
+        bg: "linear-gradient(135deg, #10b981, #059669)",
+        width: 340,
+        height: 450
+      },
+      taskmgr: {
+        id: "taskmgr",
+        title: "Task Manager",
+        icon: "📊",
+        bg: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
+        width: 580,
+        height: 420
+      },
+      minesweeper: {
+        id: "minesweeper",
+        title: "Minesweeper",
+        icon: "💣",
+        bg: "linear-gradient(135deg, #ef4444, #b91c1c)",
+        width: 360,
+        height: 430
+      }
+    };
+
+    const WALLPAPERS = [
+      {
+        name: "Omni Aurora",
+        css: "radial-gradient(circle at 20% 25%, #1d4ed8 0%, transparent 45%), radial-gradient(circle at 80% 75%, #7c3aed 0%, transparent 45%), radial-gradient(circle at 50% 50%, #0f172a 0%, #05070d 100%)"
+      },
+      {
+        name: "Windows Bloom",
+        css: "radial-gradient(circle at 60% 45%, #38bdf8 0%, #1d4ed8 38%, #0f172a 85%)"
+      },
+      {
+        name: "macOS Sunset",
+        css: "linear-gradient(135deg, #f97316 0%, #db2777 45%, #4f46e5 85%, #1e1b4b 100%)"
+      },
+      {
+        name: "Ubuntu Jammy",
+        css: "radial-gradient(circle at 25% 30%, #e95420 0%, #77216f 50%, #2c001e 100%)"
+      },
+      {
+        name: "Emerald Matrix",
+        css: "radial-gradient(circle at 75% 25%, #10b981 0%, #064e3b 45%, #022c22 100%)"
+      },
+      {
+        name: "Midnight Carbon",
+        css: "linear-gradient(160deg, #1f2937 0%, #111827 50%, #030712 100%)"
+      }
+    ];
+
+    let osConfig = JSON.parse(localStorage.getItem("omnios_cfg_v1") || "null") || {
+      os: "windows",
+      theme: "dark",
+      accent: "#3b82f6",
+      wallpaperIdx: 0
+    };
+
+    function saveConfig() {
+      localStorage.setItem("omnios_cfg_v1", JSON.stringify(osConfig));
+    }
+
+    function applyConfig() {
+      document.documentElement.setAttribute("data-os", osConfig.os);
+      document.documentElement.setAttribute("data-theme", osConfig.theme);
+      document.documentElement.style.setProperty("--accent", osConfig.accent);
+      document.documentElement.style.setProperty("--wallpaper", WALLPAPERS[osConfig.wallpaperIdx]?.css || WALLPAPERS[0].css);
+      document.getElementById("theme-icon").textContent = osConfig.theme === "dark" ? "🌙" : "☀️";
+
+      const brandMap = { windows: "⊞ Windows 11", macos: " macOS Sonoma", ubuntu: "🟠 Ubuntu 24.04" };
+      const labelMap = { windows: "Windows 11 Pro WebEdition", macos: "macOS Sonoma WebEdition", ubuntu: "Ubuntu 24.04 LTS GNOME" };
+      document.getElementById("top-os-brand").textContent = brandMap[osConfig.os];
+      document.getElementById("start-os-label").textContent = labelMap[osConfig.os];
+      updateAllTerminalPrompts();
+      renderTaskbar();
+    }
+
+    function setOSMode(mode) {
+      if (!["windows", "macos", "ubuntu"].includes(mode)) return false;
+      osConfig.os = mode;
+      if (mode === "ubuntu" && osConfig.accent === "#3b82f6") osConfig.accent = "#e95420";
+      if (mode === "windows" && osConfig.accent === "#e95420") osConfig.accent = "#3b82f6";
+      saveConfig();
+      applyConfig();
+      notify(`Switched OS environment to ${mode.toUpperCase()}`);
+      return true;
+    }
+
+    function cycleOSMode() {
+      const order = ["windows", "macos", "ubuntu"];
+      const next = order[(order.indexOf(osConfig.os) + 1) % order.length];
+      setOSMode(next);
+    }
+
+    function toggleTheme() {
+      osConfig.theme = osConfig.theme === "dark" ? "light" : "dark";
+      saveConfig();
+      applyConfig();
+    }
+
+    let openWindows = {}; // id -> { el, appId, z, minimized, maximized }
+    let topZ = 200;
+    let activeWinId = null;
+
+    function focusWindow(winId) {
+      if (!openWindows[winId]) return;
+      topZ++;
+      openWindows[winId].z = topZ;
+      openWindows[winId].el.style.zIndex = topZ;
+      activeWinId = winId;
+      const appTitle = APPS[openWindows[winId].appId]?.title || "Finder";
+      document.getElementById("top-active-app").textContent = appTitle;
+      renderTaskbar();
+    }
+
+    function openApp(appId, launchParams = {}) {
+      const app = APPS[appId];
+      if (!app) return;
+
+      // Reuse existing window for single-instance apps unless terminal
+      if (openWindows[appId]) {
+        const win = openWindows[appId];
+        win.minimized = false;
+        win.el.classList.remove("minimized");
+        focusWindow(appId);
+        if (appId === "python" && launchParams.filePath) {
+          loadFileIntoPythonStudio(launchParams.filePath);
+        }
+        if (appId === "notepad" && launchParams.filePath) {
+          loadFileIntoNotepad(launchParams.filePath);
+        }
+        return;
+      }
+
+      const offset = (Object.keys(openWindows).length % 6) * 26;
+      const left = Math.max(20, Math.min(window.innerWidth - app.width - 20, 110 + offset));
+      const top = Math.max(36, Math.min(window.innerHeight - app.height - 60, 52 + offset));
+
+      const winEl = document.createElement("div");
+      winEl.className = "os-window";
+      winEl.id = `win-${appId}`;
+      winEl.style.width = app.width + "px";
+      winEl.style.height = app.height + "px";
+      winEl.style.left = left + "px";
+      winEl.style.top = top + "px";
+      winEl.style.zIndex = ++topZ;
+
+      winEl.innerHTML = `
+        <div class="win-titlebar" onmousedown="startDragWindow(event, '${appId}')" ondblclick="toggleMaximizeWindow('${appId}')">
+          <div class="win-title-left">
+            <span>${app.icon}</span>
+            <span>${app.title}</span>
+          </div>
+          <div class="win-controls" onmousedown="event.stopPropagation()">
+            <button class="win-btn min" title="Minimize" onclick="minimizeWindow('${appId}')">─</button>
+            <button class="win-btn max" title="Maximize" onclick="toggleMaximizeWindow('${appId}')">□</button>
+            <button class="win-btn close" title="Close" onclick="closeWindow('${appId}')">✕</button>
+          </div>
+        </div>
+        <div class="win-body" id="body-${appId}"></div>
+        <div class="win-resize-handle" onmousedown="startResizeWindow(event, '${appId}')"></div>
+      `;
+
+      winEl.addEventListener("mousedown", () => focusWindow(appId));
+      document.getElementById("windows-layer").appendChild(winEl);
+
+      openWindows[appId] = {
+        id: appId,
+        appId,
+        el: winEl,
+        z: topZ,
+        minimized: false,
+        maximized: false,
+        pid: Math.floor(1000 + Math.random() * 8999)
+      };
+
+      mountAppContent(appId, document.getElementById(`body-${appId}`), launchParams);
+      focusWindow(appId);
+      renderTaskbar();
+    }
+
+    function closeWindow(appId) {
+      if (!openWindows[appId]) return;
+      openWindows[appId].el.remove();
+      delete openWindows[appId];
+      if (activeWinId === appId) activeWinId = null;
+      renderTaskbar();
+    }
+
+    function minimizeWindow(appId) {
+      const win = openWindows[appId];
+      if (!win) return;
+      win.minimized = true;
+      win.el.classList.add("minimized");
+      if (activeWinId === appId) activeWinId = null;
+      renderTaskbar();
+    }
+
+    function toggleMaximizeWindow(appId) {
+      const win = openWindows[appId];
+      if (!win) return;
+      win.maximized = !win.maximized;
+      win.el.classList.toggle("maximized", win.maximized);
+    }
+
+    // Window Dragging & Resizing
+    let dragState = null;
+    function startDragWindow(e, appId) {
+      const win = openWindows[appId];
+      if (!win || win.maximized) return;
+      focusWindow(appId);
+      dragState = {
+        type: "move",
+        win,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeft: win.el.offsetLeft,
+        origTop: win.el.offsetTop
+      };
+    }
+
+    function startResizeWindow(e, appId) {
+      e.stopPropagation();
+      const win = openWindows[appId];
+      if (!win || win.maximized) return;
+      focusWindow(appId);
+      dragState = {
+        type: "resize",
+        win,
+        startX: e.clientX,
+        startY: e.clientY,
+        origW: win.el.offsetWidth,
+        origH: win.el.offsetHeight
+      };
+    }
+
+    window.addEventListener("mousemove", (e) => {
+      if (!dragState) return;
+      if (dragState.type === "move") {
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        const newTop = Math.max(0, Math.min(window.innerHeight - 60, dragState.origTop + dy));
+        const newLeft = Math.max(-200, Math.min(window.innerWidth - 100, dragState.origLeft + dx));
+        dragState.win.el.style.left = newLeft + "px";
+        dragState.win.el.style.top = newTop + "px";
+      } else if (dragState.type === "resize") {
+        const newW = Math.max(340, dragState.origW + (e.clientX - dragState.startX));
+        const newH = Math.max(240, dragState.origH + (e.clientY - dragState.startY));
+        dragState.win.el.style.width = newW + "px";
+        dragState.win.el.style.height = newH + "px";
+      }
+    });
+
+    window.addEventListener("mouseup", () => { dragState = null; });
+
+    /* =========================================================================
+       4. DESKTOP SHELL, TASKBAR, START MENU & CLOCK
+       ========================================================================= */
+    function renderDesktopIcons() {
+      const container = document.getElementById("desktop-icons");
+      container.innerHTML = Object.values(APPS).map(app => `
+        <div class="desk-icon" ondblclick="openApp('${app.id}')" onclick="if(window.innerWidth<768) openApp('${app.id}')">
+          <div class="desk-icon-img" style="background:${app.bg}; font-size:22px;">${app.icon}</div>
+          <span>${app.title}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderTaskbar() {
+      const center = document.getElementById("taskbar-center");
+      const startBtn = `
+        <button class="tb-app-btn" onclick="toggleStartMenu()" title="Start / App Launcher" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:16px;">
+          ${osConfig.os === "macos" ? "🚀" : osConfig.os === "ubuntu" ? "⠿" : "⊞"}
+        </button>
+      `;
+      const appButtons = Object.values(APPS).map(app => {
+        const isRunning = !!openWindows[app.id];
+        const isActive = activeWinId === app.id && !openWindows[app.id]?.minimized;
+        return `
+          <button class="tb-app-btn ${isRunning ? "running" : ""} ${isActive ? "active" : ""}"
+                  onclick="handleTaskbarClick('${app.id}')"
+                  title="${app.title}">
+            <span style="font-size:20px;">${app.icon}</span>
+          </button>
+        `;
+      }).join("");
+      center.innerHTML = startBtn + appButtons;
+    }
+
+    function handleTaskbarClick(appId) {
+      const win = openWindows[appId];
+      if (!win) {
+        openApp(appId);
+      } else if (win.minimized) {
+        win.minimized = false;
+        win.el.classList.remove("minimized");
+        focusWindow(appId);
+      } else if (activeWinId === appId) {
+        minimizeWindow(appId);
+      } else {
+        focusWindow(appId);
+      }
+    }
+
+    function renderStartMenu(filter = "") {
+      const grid = document.getElementById("start-grid");
+      const q = filter.toLowerCase().trim();
+      const filtered = Object.values(APPS).filter(a => a.title.toLowerCase().includes(q) || a.id.includes(q));
+      grid.innerHTML = filtered.map(app => `
+        <div class="start-item" onclick="openApp('${app.id}'); toggleStartMenu();">
+          <div style="width:40px;height:40px;border-radius:11px;background:${app.bg};display:grid;place-items:center;font-size:20px;">${app.icon}</div>
+          <span>${app.title}</span>
+        </div>
+      `).join("");
+    }
+
+    function filterStartMenu(val) { renderStartMenu(val); }
+
+    function toggleStartMenu() {
+      const menu = document.getElementById("start-menu");
+      menu.classList.toggle("open");
+      if (menu.classList.contains("open")) {
+        const inp = document.getElementById("start-search-input");
+        inp.value = "";
+        renderStartMenu();
+        setTimeout(() => inp.focus(), 50);
+      }
+    }
+
+    function showDesktopContext(e) {
+      if (e.target.closest(".os-window") || e.target.closest("#taskbar") || e.target.closest("#start-menu")) return;
+      e.preventDefault();
+      const cm = document.getElementById("context-menu");
+      cm.style.display = "flex";
+      cm.style.left = Math.min(window.innerWidth - 220, e.clientX) + "px";
+      cm.style.top = Math.min(window.innerHeight - 230, e.clientY) + "px";
+    }
+    function hideContext() { document.getElementById("context-menu").style.display = "none"; }
+
+    window.addEventListener("click", (e) => {
+      if (!e.target.closest("#context-menu")) hideContext();
+      if (!e.target.closest("#start-menu") && !e.target.closest("#taskbar") && !e.target.closest("#top-bar")) {
+        document.getElementById("start-menu").classList.remove("open");
+      }
+    });
+
+    function lockOS() {
+      document.getElementById("start-menu").classList.remove("open");
+      document.getElementById("lock-screen").classList.remove("hidden");
+    }
+    function unlockOS() {
+      document.getElementById("lock-screen").classList.add("hidden");
+    }
+
+    function notify(msg) {
+      const box = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const dateStr = now.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+      document.getElementById("tray-time").textContent = timeStr;
+      document.getElementById("tray-date").textContent = dateStr;
+      document.getElementById("top-clock").textContent = `${dateStr}  ${timeStr}`;
+      document.getElementById("lock-clock").textContent = `${dateStr} • ${timeStr}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    /* =========================================================================
+       5. MULTI-OS TERMINAL (WINDOWS / MACOS / LINUX + SETTINGS COMMAND)
+       ========================================================================= */
+    let termCwd = "/home/user/Projects";
+    let termHistory = [];
+    let termHistIdx = -1;
+    let matrixInterval = null;
+
+    function formatPrompt(cwd) {
+      if (osConfig.os === "windows") {
+        const winPath = "C:\\Users\\Admin" + (cwd === "/home/user" ? "" : cwd.replace("/home/user", "").replace(/\//g, "\\"));
+        return `PS ${winPath}>`;
+      } else if (osConfig.os === "macos") {
+        const short = cwd === "/home/user" ? "~" : cwd.split("/").pop() || "/";
+        return `admin@MacBook-Pro ${short} %`;
+      } else {
+        const short = cwd === "/home/user" ? "~" : cwd.replace("/home/user", "~");
+        return `ubuntu@omnios:${short}$`;
+      }
+    }
+
+    function updateAllTerminalPrompts() {
+      document.querySelectorAll(".term-prompt").forEach(el => {
+        el.textContent = formatPrompt(termCwd);
+      });
+    }
+
+    function mountTerminal(container) {
+      container.innerHTML = `
+        <div class="term-container" id="term-box" onclick="document.getElementById('term-cmd-input')?.focus()">
+          <canvas class="matrix-canvas" id="term-matrix"></canvas>
+          <div class="term-output" id="term-out">OmniOS Multi-Shell [Version 4.2.2026]
+Active Personality: ${osConfig.os.toUpperCase()} (Switch anytime with: os windows | os macos | os ubuntu)
+Type 'help' for commands, 'settings' to open System Settings, or 'python hello.py' to run Python.
+
+</div>
+          <div class="term-input-line">
+            <span class="term-prompt" id="term-prompt-label">${formatPrompt(termCwd)}</span>
+            <input type="text" class="term-input" id="term-cmd-input" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+      `;
+
+      const inp = document.getElementById("term-cmd-input");
+      setTimeout(() => inp.focus(), 40);
+
+      inp.addEventListener("keydown", async (e) => {
+        if (matrixInterval) {
+          stopMatrixRain();
+          return;
+        }
+        if (e.key === "Enter") {
+          const raw = inp.value;
+          inp.value = "";
+          if (raw.trim()) {
+            termHistory.push(raw);
+            termHistIdx = termHistory.length;
+          }
+          await runTerminalCommand(raw);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (termHistIdx > 0) {
+            termHistIdx--;
+            inp.value = termHistory[termHistIdx];
+          }
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (termHistIdx < termHistory.length - 1) {
+            termHistIdx++;
+            inp.value = termHistory[termHistIdx];
+          } else {
+            termHistIdx = termHistory.length;
+            inp.value = "";
+          }
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          const parts = inp.value.split(" ");
+          const last = parts[parts.length - 1];
+          const dirNode = VFS[termCwd];
+          if (dirNode && dirNode.children) {
+            const match = dirNode.children.find(c => c.startsWith(last));
+            if (match) {
+              parts[parts.length - 1] = match;
+              inp.value = parts.join(" ");
+            }
+          }
+        }
+      });
+    }
+
+    function termPrint(text) {
+      const out = document.getElementById("term-out");
+      const box = document.getElementById("term-box");
+      if (!out) return;
+      out.textContent += text;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function runTerminalCommand(raw) {
+      const promptStr = formatPrompt(termCwd);
+      termPrint(`${promptStr} ${raw}\n`);
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+
+      // Support redirection: echo "hello" > test.txt
+      const redirectMatch = trimmed.match(/^echo\s+(.+?)\s*>\s*(\S+)$/i);
+      if (redirectMatch) {
+        const text = redirectMatch[1].replace(/^["']|["']$/g, "");
+        const target = normalizePath(termCwd, redirectMatch[2]);
+        if (vfsWriteFile(target, text + "\n")) {
+          termPrint(`Wrote to ${target}\n`);
+        } else {
+          termPrint(`Error: Invalid target directory.\n`);
+        }
+        return;
+      }
+
+      const args = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g).map(s => s.replace(/^"|"$/g, ""));
+      const cmd = args[0].toLowerCase();
+
+      switch (cmd) {
+        case "help":
+          termPrint(
+`Available OmniShell Commands:
+  settings [os|theme]     Open System Settings GUI (e.g., 'settings', 'settings os macos')
+  os <windows|macos|ubuntu> Switch live OS interface & shell personality
+  theme <dark|light>      Switch system color theme
+  python <file.py|-c ...> Execute real Python 3.14 code in browser
+  code <file.py>          Open file in Python Studio IDE
+  notepad <file>          Open file in Notepad Editor
+  explorer                Open File Explorer
+  calc / taskmgr / minesweeper  Launch desktop utilities
+  ls / dir                List files in current directory
+  cd <dir>                Change directory (supports .., ~, /, Windows paths)
+  pwd                     Print current working directory
+  cat / type <file>       Display file contents
+  mkdir <dir>             Create a new directory
+  touch <file>            Create an empty file
+  echo "txt" > <file>     Write text to file
+  rm / del <target>       Delete a file or folder
+  neofetch / winver       Display system information & ASCII art
+  matrix                  Launch digital rain screensaver (press any key to stop)
+  clear / cls             Clear terminal output
+`);
+          break;
+
+        case "settings":
+        case "ms-settings:":
+        case "gnome-control-center":
+        case "systempreferences":
+          if (args[1] === "os" && args[2]) {
+            setOSMode(args[2].toLowerCase());
+            termPrint(`OS personality updated to ${args[2].toUpperCase()}.\n`);
+          } else if (args[1] === "theme" && (args[2] === "dark" || args[2] === "light")) {
+            osConfig.theme = args[2];
+            saveConfig();
+            applyConfig();
+            termPrint(`Theme updated to ${args[2]}.\n`);
+          } else {
+            openApp("settings");
+            termPrint("Opening System Settings...\n");
+          }
+          break;
+
+        case "os":
+          if (!args[1]) {
+            termPrint(`Current OS mode: ${osConfig.os}. Usage: os <windows|macos|ubuntu>\n`);
+          } else if (setOSMode(args[1].toLowerCase() === "linux" ? "ubuntu" : args[1].toLowerCase())) {
+            termPrint(`Morphed desktop environment to ${osConfig.os.toUpperCase()}.\n`);
+          } else {
+            termPrint(`Unknown OS '${args[1]}'. Choose: windows, macos, ubuntu.\n`);
+          }
+          break;
+
+        case "theme":
+          if (args[1] === "dark" || args[1] === "light") {
+            osConfig.theme = args[1];
+            saveConfig();
+            applyConfig();
+            termPrint(`Theme set to ${args[1]}.\n`);
+          } else {
+            toggleTheme();
+            termPrint(`Toggled theme to ${osConfig.theme}.\n`);
+          }
+          break;
+
+        case "clear":
+        case "cls":
+          document.getElementById("term-out").textContent = "";
+          break;
+
+        case "pwd":
+          if (osConfig.os === "windows") {
+            termPrint("C:\\Users\\Admin" + termCwd.replace("/home/user", "").replace(/\//g, "\\") + "\n");
+          } else {
+            termPrint(termCwd + "\n");
+          }
+          break;
+
+        case "ls":
+        case "dir":
+        case "ll": {
+          const node = VFS[termCwd];
+          if (!node || node.type !== "dir") {
+            termPrint("Directory not found.\n");
+            break;
+          }
+          if (node.children.length === 0) {
+            termPrint("(empty directory)\n");
+            break;
+          }
+          const lines = node.children.map(name => {
+            const full = (termCwd === "/" ? "" : termCwd) + "/" + name;
+            const child = VFS[full];
+            const isDir = child?.type === "dir";
+            const size = isDir ? "<DIR>" : `${child?.content?.length || 0} B`;
+            return `${isDir ? "drwxr-xr-x" : "-rw-r--r--"}  ${size.padStart(8)}  ${isDir ? name + "/" : name}`;
+          });
+          termPrint(lines.join("\n") + "\n");
+          break;
+        }
+
+        case "cd": {
+          const target = normalizePath(termCwd, args[1] || "~");
+          if (VFS[target] && VFS[target].type === "dir") {
+            termCwd = target;
+            updateAllTerminalPrompts();
+          } else {
+            termPrint(`cd: no such directory: ${args[1]}\n`);
+          }
+          break;
+        }
+
+        case "mkdir": {
+          if (!args[1]) { termPrint("Usage: mkdir <folder_name>\n"); break; }
+          const target = normalizePath(termCwd, args[1]);
+          if (vfsMkdir(target)) termPrint(`Created directory ${target}\n`);
+          else termPrint(`mkdir: cannot create '${args[1]}'\n`);
+          break;
+        }
+
+        case "touch": {
+          if (!args[1]) { termPrint("Usage: touch <filename>\n"); break; }
+          const target = normalizePath(termCwd, args[1]);
+          if (!VFS[target]) vfsWriteFile(target, "");
+          termPrint(`Touched ${target}\n`);
+          break;
+        }
+
+        case "cat":
+        case "type": {
+          if (!args[1]) { termPrint("Usage: cat <filename>\n"); break; }
+          const target = normalizePath(termCwd, args[1]);
+          if (VFS[target] && VFS[target].type === "file") {
+            termPrint(VFS[target].content + (VFS[target].content.endsWith("\n") ? "" : "\n"));
+          } else {
+            termPrint(`cat: ${args[1]}: No such file\n`);
+          }
+          break;
+        }
+
+        case "rm":
+        case "del": {
+          if (!args[1]) { termPrint("Usage: rm <name>\n"); break; }
+          const target = normalizePath(termCwd, args[1]);
+          if (vfsDelete(target)) termPrint(`Removed ${target}\n`);
+          else termPrint(`rm: cannot remove '${args[1]}'\n`);
+          break;
+        }
+
+        case "python":
+        case "python3":
+        case "py": {
+          if (!args[1]) {
+            termPrint("Opening Python Studio IDE (interactive REPL ready)...\n");
+            openApp("python");
+          } else if (args[1] === "-c" && args[2]) {
+            await executePythonCode(args.slice(2).join(" "), termPrint);
+          } else {
+            const target = normalizePath(termCwd, args[1]);
+            if (VFS[target] && VFS[target].type === "file") {
+              await executePythonCode(VFS[target].content, termPrint);
+            } else {
+              termPrint(`python: can't open file '${args[1]}': No such file\n`);
+            }
+          }
+          break;
+        }
+
+        case "code": {
+          const target = args[1] ? normalizePath(termCwd, args[1]) : null;
+          openApp("python", { filePath: target });
+          break;
+        }
+
+        case "notepad":
+        case "nano": {
+          const target = args[1] ? normalizePath(termCwd, args[1]) : null;
+          openApp("notepad", { filePath: target });
+          break;
+        }
+
+        case "explorer":
+        case "finder":
+        case "nautilus":
+          openApp("explorer");
+          break;
+
+        case "calc":
+          openApp("calc");
+          break;
+
+        case "taskmgr":
+        case "htop":
+        case "top":
+          openApp("taskmgr");
+          break;
+
+        case "minesweeper":
+          openApp("minesweeper");
+          break;
+
+        case "whoami":
+          termPrint(osConfig.os === "windows" ? "omnios\\admin\n" : osConfig.os === "macos" ? "admin\n" : "ubuntu\n");
+          break;
+
+        case "uname":
+          termPrint("OmniOS WebKernel 4.2.0-wasm64 x86_64/wasm32 Pyodide-3.14\n");
+          break;
+
+        case "date":
+          termPrint(new Date().toString() + "\n");
+          break;
+
+        case "neofetch":
+        case "winver":
+          termPrint(
+`       .---.        admin@omnios-web
+      /     \\       -----------------
+     |  (Ω)  |      OS: OmniOS (${osConfig.os.toUpperCase()} Edition)
+      \\     /       Kernel: Browser WebAssembly Engine
+       '---'        Shell: OmniShell Multi-OS
+                    Python: CPython 3.14 (Pyodide WASM)
+                    Resolution: ${window.innerWidth}x${window.innerHeight}
+                    Theme: ${osConfig.theme.toUpperCase()}
+                    Storage: Persistent LocalStorage VFS
+`);
+          break;
+
+        case "matrix":
+          startMatrixRain();
+          break;
+
+        default:
+          termPrint(`Command not found: '${cmd}'. Type 'help' for available commands.\n`);
+      }
+    }
+
+    function startMatrixRain() {
+      const canvas = document.getElementById("term-matrix");
+      if (!canvas) return;
+      canvas.style.display = "block";
+      const ctx = canvas.getContext("2d");
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+      const cols = Math.floor(canvas.width / 14);
+      const drops = Array(cols).fill(1);
+      matrixInterval = setInterval(() => {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#0f0";
+        ctx.font = "14px monospace";
+        drops.forEach((y, i) => {
+          const ch = String.fromCharCode(0x30A0 + Math.random() * 96);
+          ctx.fillText(ch, i * 14, y * 14);
+          if (y * 14 > canvas.height && Math.random() > 0.975) drops[i] = 0;
+          drops[i]++;
+        });
+      }, 45);
+    }
+
+    function stopMatrixRain() {
+      clearInterval(matrixInterval);
+      matrixInterval = null;
+      const canvas = document.getElementById("term-matrix");
+      if (canvas) canvas.style.display = "none";
+    }
+
+    /* =========================================================================
+       6. PYTHON STUDIO IDE
+       ========================================================================= */
+    let currentPyFile = "/home/user/Projects/hello.py";
+
+    function mountPythonStudio(container, params) {
+      if (params?.filePath && VFS[params.filePath]?.type === "file") {
+        currentPyFile = params.filePath;
+      }
+      container.innerHTML = `
+        <div class="py-layout">
+          <div class="py-sidebar">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <span style="font-size:11px;font-weight:700;color:var(--text-secondary);">PROJECT FILES</span>
+              <button class="btn" style="padding:2px 7px;font-size:11px;" onclick="createNewPyScript()">+ New</button>
+            </div>
+            <div id="py-file-list"></div>
+          </div>
+          <div class="py-main">
+            <div class="py-toolbar">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="py-active-filename" style="font-family:var(--font-mono);font-size:12.5px;font-weight:600;">${currentPyFile}</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn" onclick="saveCurrentPyFile()">💾 Save</button>
+                <button class="btn btn-primary" onclick="runCurrentPyFile()">▶ Run Python (Ctrl+Enter)</button>
+              </div>
+            </div>
+            <div class="py-editor-wrap">
+              <div class="py-lines" id="py-line-nums">1</div>
+              <textarea class="py-textarea" id="py-code-editor" spellcheck="false"></textarea>
+            </div>
+            <div class="py-console">
+              <div class="py-console-header">
+                <span>🐍 PYTHON 3.14 OUTPUT & INTERACTIVE REPL</span>
+                <button class="btn" style="padding:1px 7px;font-size:11px;" onclick="document.getElementById('py-console-output').textContent=''">Clear</button>
+              </div>
+              <div class="py-console-out" id="py-console-output">Ready. Click 'Run Python' or type expressions below.\n</div>
+              <div class="py-repl-bar">
+                <span style="color:#34d399;font-weight:700;">&gt;&gt;&gt;</span>
+                <input type="text" class="py-repl-input" id="py-repl-input" placeholder="Evaluate Python expression (e.g. sum(range(101)) or import math; math.factorial(20))..." />
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const editor = document.getElementById("py-code-editor");
+      editor.addEventListener("input", updatePyLineNumbers);
+      editor.addEventListener("scroll", () => {
+        document.getElementById("py-line-nums").scrollTop = editor.scrollTop;
+      });
+      editor.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          runCurrentPyFile();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          saveCurrentPyFile();
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          const start = editor.selectionStart;
+          const end = editor.selectionEnd;
+          editor.value = editor.value.substring(0, start) + "    " + editor.value.substring(end);
+          editor.selectionStart = editor.selectionEnd = start + 4;
+          updatePyLineNumbers();
+        }
+      });
+
+      document.getElementById("py-repl-input").addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+          const expr = e.target.value.trim();
+          if (!expr) return;
+          e.target.value = "";
+          const out = document.getElementById("py-console-output");
+          out.textContent += `>>> ${expr}\n`;
+          await executePythonCode(expr, (txt) => {
+            out.textContent += txt;
+            out.scrollTop = out.scrollHeight;
+          });
+        }
+      });
+
+      refreshPyFileList();
+      loadFileIntoPythonStudio(currentPyFile);
+    }
+
+    function refreshPyFileList() {
+      const list = document.getElementById("py-file-list");
+      if (!list) return;
+      const pyFiles = Object.keys(VFS).filter(p => VFS[p].type === "file" && (p.endsWith(".py") || p.startsWith("/home/user/Projects/")));
+      list.innerHTML = pyFiles.map(p => {
+        const name = p.split("/").pop();
+        return `
+          <div class="py-file-item ${p === currentPyFile ? "active" : ""}" onclick="loadFileIntoPythonStudio('${p}')">
+            <span>🐍 ${name}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function loadFileIntoPythonStudio(path) {
+      if (!VFS[path] || VFS[path].type !== "file") return;
+      currentPyFile = path;
+      const editor = document.getElementById("py-code-editor");
+      const label = document.getElementById("py-active-filename");
+      if (editor) editor.value = VFS[path].content;
+      if (label) label.textContent = path;
+      updatePyLineNumbers();
+      refreshPyFileList();
+    }
+
+    function updatePyLineNumbers() {
+      const editor = document.getElementById("py-code-editor");
+      const linesEl = document.getElementById("py-line-nums");
+      if (!editor || !linesEl) return;
+      const count = editor.value.split("\n").length;
+      linesEl.innerHTML = Array.from({ length: count }, (_, i) => i + 1).join("<br>");
+    }
+
+    function saveCurrentPyFile() {
+      const editor = document.getElementById("py-code-editor");
+      if (!editor) return;
+      vfsWriteFile(currentPyFile, editor.value);
+      notify(`Saved ${currentPyFile.split("/").pop()}`);
+    }
+
+    function createNewPyScript() {
+      const name = prompt("New Python script name:", "script.py");
+      if (!name) return;
+      const clean = name.endsWith(".py") ? name : name + ".py";
+      const path = `/home/user/Projects/${clean}`;
+      vfsWriteFile(path, `# ${clean}\nprint("Hello from ${clean}!")\n`);
+      refreshPyFileList();
+      loadFileIntoPythonStudio(path);
+    }
+
+    async function runCurrentPyFile() {
+      saveCurrentPyFile();
+      const code = document.getElementById("py-code-editor").value;
+      const out = document.getElementById("py-console-output");
+      out.textContent = `▶ Running ${currentPyFile}...\n----------------------------------------\n`;
+      await executePythonCode(code, (txt) => {
+        out.textContent += txt;
+        out.scrollTop = out.scrollHeight;
+      });
+    }
+
+    /* =========================================================================
+       7. SETTINGS APP
+       ========================================================================= */
+    function mountSettings(container) {
+      container.innerHTML = `
+        <div class="settings-layout">
+          <div class="settings-nav">
+            <div class="set-nav-item active" onclick="switchSettingsTab('appearance', this)">🎨 OS & Appearance</div>
+            <div class="set-nav-item" onclick="switchSettingsTab('wallpapers', this)">🖼️ Wallpapers</div>
+            <div class="set-nav-item" onclick="switchSettingsTab('system', this)">💻 System & Storage</div>
+          </div>
+          <div class="settings-content" id="settings-pane"></div>
+        </div>
+      `;
+      renderSettingsTab("appearance");
+    }
+
+    function switchSettingsTab(tab, el) {
+      document.querySelectorAll(".set-nav-item").forEach(n => n.classList.remove("active"));
+      if (el) el.classList.add("active");
+      renderSettingsTab(tab);
+    }
+
+    function renderSettingsTab(tab) {
+      const pane = document.getElementById("settings-pane");
+      if (!pane) return;
+      if (tab === "appearance") {
+        const accents = ["#3b82f6", "#8b5cf6", "#10b981", "#e95420", "#ec4899", "#06b6d4"];
+        pane.innerHTML = `
+          <h2 style="font-size:18px;margin-bottom:14px;">OS Environment & Personalization</h2>
+          <div class="set-card">
+            <div style="font-weight:600;margin-bottom:4px;">Desktop Operating System Personality</div>
+            <div style="font-size:12px;color:var(--text-secondary);">Instantly morphs window controls, taskbar/dock layout, and terminal shell prompt.</div>
+            <div class="os-cards">
+              <div class="os-choice ${osConfig.os === "windows" ? "active" : ""}" onclick="setOSMode('windows'); renderSettingsTab('appearance');">
+                <div style="font-size:26px;margin-bottom:6px;">⊞</div>
+                <div style="font-weight:600;">Windows 11</div>
+                <div style="font-size:11px;color:var(--text-secondary);">PowerShell + Centered Bar</div>
+              </div>
+              <div class="os-choice ${osConfig.os === "macos" ? "active" : ""}" onclick="setOSMode('macos'); renderSettingsTab('appearance');">
+                <div style="font-size:26px;margin-bottom:6px;"></div>
+                <div style="font-weight:600;">macOS Sonoma</div>
+                <div style="font-size:11px;color:var(--text-secondary);">zsh + Floating Dock</div>
+              </div>
+              <div class="os-choice ${osConfig.os === "ubuntu" ? "active" : ""}" onclick="setOSMode('ubuntu'); renderSettingsTab('appearance');">
+                <div style="font-size:26px;margin-bottom:6px;">🟠</div>
+                <div style="font-weight:600;">Ubuntu Linux</div>
+                <div style="font-size:11px;color:var(--text-secondary);">bash + GNOME Dock</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="set-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-weight:600;">Color Theme Mode</div>
+              <div style="font-size:12px;color:var(--text-secondary);">Switch between Dark Glass and Light Frosted UI</div>
+            </div>
+            <button class="btn btn-primary" onclick="toggleTheme(); renderSettingsTab('appearance');">
+              ${osConfig.theme === "dark" ? "🌙 Dark Mode Active" : "☀️ Light Mode Active"}
+            </button>
+          </div>
+
+          <div class="set-card">
+            <div style="font-weight:600;margin-bottom:10px;">System Accent Color</div>
+            <div style="display:flex;gap:10px;">
+              ${accents.map(c => `
+                <div onclick="osConfig.accent='${c}'; saveConfig(); applyConfig(); renderSettingsTab('appearance');"
+                     style="width:32px;height:32px;border-radius:50%;background:${c};cursor:pointer;border:${osConfig.accent === c ? "3px solid #fff" : "2px solid transparent"};"></div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "wallpapers") {
+        pane.innerHTML = `
+          <h2 style="font-size:18px;margin-bottom:14px;">Desktop Wallpapers</h2>
+          <div class="set-card">
+            <div class="wallpaper-grid">
+              ${WALLPAPERS.map((wp, idx) => `
+                <div class="wp-swatch ${osConfig.wallpaperIdx === idx ? "active" : ""}"
+                     style="background:${wp.css};"
+                     onclick="osConfig.wallpaperIdx=${idx}; saveConfig(); applyConfig(); renderSettingsTab('wallpapers');">
+                  ${wp.name}
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "system") {
+        const fileCount = Object.values(VFS).filter(n => n.type === "file").length;
+        pane.innerHTML = `
+          <h2 style="font-size:18px;margin-bottom:14px;">System Specifications & Storage</h2>
+          <div class="set-card" style="line-height:1.8;font-size:13px;">
+            <div><strong>OS Name:</strong> OmniOS WebDesktop v4.2 (Single-File Serverless Edition)</div>
+            <div><strong>Python Engine:</strong> CPython 3.14 compiled to WebAssembly (Pyodide)</div>
+            <div><strong>Virtual Filesystem:</strong> ${fileCount} files persisted in browser LocalStorage</div>
+            <div><strong>Tip:</strong> You can also type <code>settings</code> in the Terminal anytime to open this window.</div>
+          </div>
+          <div class="set-card" style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn" onclick="exportVFSBackup()">⬇️ Export VFS Backup (.json)</button>
+            <button class="btn btn-danger" onclick="factoryResetOS()">⚠️ Factory Reset OS & Files</button>
+          </div>
+        `;
+      }
+    }
+
+    function exportVFSBackup() {
+      const blob = new Blob([JSON.stringify(VFS, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "omnios-vfs-backup.json";
+      a.click();
+    }
+
+    function factoryResetOS() {
+      if (!confirm("Reset all files and settings to factory defaults?")) return;
+      localStorage.removeItem("omnios_vfs_v1");
+      localStorage.removeItem("omnios_cfg_v1");
+      location.reload();
+    }
+
+    /* =========================================================================
+       8. FILE EXPLORER, NOTEPAD, CALCULATOR, TASK MANAGER & MINESWEEPER
+       ========================================================================= */
+    let explorerPath = "/home/user";
+
+    function mountExplorer(container) {
+      container.innerHTML = `
+        <div style="padding:8px 12px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;">
+          <button class="btn" onclick="explorerGoUp()">⬆ Up</button>
+          <input type="text" id="exp-path-bar" value="${explorerPath}" readonly
+                 style="flex:1;padding:6px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-primary);font-family:var(--font-mono);font-size:12px;" />
+          <button class="btn" onclick="createNewFolderPrompt(explorerPath); renderExplorerGrid();">+ 📁 Folder</button>
+          <button class="btn btn-primary" onclick="createNewFilePrompt(explorerPath); renderExplorerGrid();">+ 📄 File</button>
+        </div>
+        <div style="display:flex;flex:1;overflow:hidden;">
+          <div style="width:150px;background:var(--bg-sidebar);border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;">
+            <div class="set-nav-item" onclick="explorerNav('/home/user')">🏠 Home</div>
+            <div class="set-nav-item" onclick="explorerNav('/home/user/Desktop')">🖥️ Desktop</div>
+            <div class="set-nav-item" onclick="explorerNav('/home/user/Documents')">📄 Documents</div>
+            <div class="set-nav-item" onclick="explorerNav('/home/user/Projects')">🐍 Projects</div>
+            <div class="set-nav-item" onclick="explorerNav('/System')">⚙️ System</div>
+          </div>
+          <div class="exp-grid" id="exp-grid"></div>
+        </div>
+      `;
+      renderExplorerGrid();
+    }
+
+    function explorerNav(p) {
+      if (VFS[p]?.type === "dir") {
+        explorerPath = p;
+        renderExplorerGrid();
+      }
+    }
+
+    function explorerGoUp() {
+      if (explorerPath === "/") return;
+      explorerPath = explorerPath.substring(0, explorerPath.lastIndexOf("/")) || "/";
+      renderExplorerGrid();
+    }
+
+    function renderExplorerGrid() {
+      const grid = document.getElementById("exp-grid");
+      const bar = document.getElementById("exp-path-bar");
+      if (!grid) return;
+      if (bar) bar.value = explorerPath;
+      const node = VFS[explorerPath];
+      if (!node || !node.children) return;
+
+      grid.innerHTML = node.children.map(name => {
+        const full = (explorerPath === "/" ? "" : explorerPath) + "/" + name;
+        const item = VFS[full];
+        const isDir = item?.type === "dir";
+        const icon = isDir ? "📁" : name.endsWith(".py") ? "🐍" : "📄";
+        return `
+          <div class="exp-item" ondblclick="openExplorerItem('${full}')" oncontextmenu="event.preventDefault(); if(confirm('Delete ${name}?')){ vfsDelete('${full}'); renderExplorerGrid(); }">
+            <div style="font-size:32px;">${icon}</div>
+            <div style="word-break:break-word;">${name}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openExplorerItem(fullPath) {
+      const node = VFS[fullPath];
+      if (!node) return;
+      if (node.type === "dir") {
+        explorerNav(fullPath);
+      } else if (fullPath.endsWith(".py")) {
+        openApp("python", { filePath: fullPath });
+      } else {
+        openApp("notepad", { filePath: fullPath });
+      }
+    }
+
+    function createNewFilePrompt(dir) {
+      const name = prompt("Enter new file name:", "note.txt");
+      if (!name) return;
+      const full = (dir === "/" ? "" : dir) + "/" + name;
+      vfsWriteFile(full, "");
+      notify(`Created ${name}`);
+    }
+
+    function createNewFolderPrompt(dir) {
+      const name = prompt("Enter new folder name:", "NewFolder");
+      if (!name) return;
+      const full = (dir === "/" ? "" : dir) + "/" + name;
+      vfsMkdir(full);
+      notify(`Created folder ${name}`);
+    }
+
+    /* Notepad */
+    let currentNoteFile = "/home/user/Documents/notes.md";
+    function mountNotepad(container, params) {
+      if (params?.filePath && VFS[params.filePath]?.type === "file") {
+        currentNoteFile = params.filePath;
+      }
+      container.innerHTML = `
+        <div style="padding:8px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+          <span id="note-path-label" style="font-family:var(--font-mono);font-size:12px;">${currentNoteFile}</span>
+          <button class="btn btn-primary" onclick="saveNotepadFile()">💾 Save File</button>
+        </div>
+        <textarea id="note-editor" style="flex:1;padding:14px;background:transparent;border:none;outline:none;resize:none;color:var(--text-primary);font-family:var(--font-mono);font-size:13.5px;line-height:1.6;"></textarea>
+      `;
+      loadFileIntoNotepad(currentNoteFile);
+    }
+
+    function loadFileIntoNotepad(path) {
+      if (!VFS[path] || VFS[path].type !== "file") return;
+      currentNoteFile = path;
+      const ed = document.getElementById("note-editor");
+      const lbl = document.getElementById("note-path-label");
+      if (ed) ed.value = VFS[path].content;
+      if (lbl) lbl.textContent = path;
+    }
+
+    function saveNotepadFile() {
+      const ed = document.getElementById("note-editor");
+      if (!ed) return;
+      vfsWriteFile(currentNoteFile, ed.value);
+      notify(`Saved ${currentNoteFile.split("/").pop()}`);
+    }
+
+    /* Calculator */
+    function mountCalculator(container) {
+      let expr = "";
+      container.innerHTML = `
+        <div style="padding:16px 14px 8px;text-align:right;background:rgba(0,0,0,0.2);border-bottom:1px solid var(--border);">
+          <div id="calc-sub" style="font-size:12px;color:var(--text-secondary);height:16px;"></div>
+          <div id="calc-disp" style="font-size:28px;font-weight:700;font-family:var(--font-mono);overflow:hidden;">0</div>
+        </div>
+        <div class="calc-grid" id="calc-btns"></div>
+      `;
+      const keys = ["C", "(", ")", "/", "7", "8", "9", "*", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "⌫", "="];
+      const grid = document.getElementById("calc-btns");
+      keys.forEach(k => {
+        const b = document.createElement("button");
+        b.className = "calc-btn" + (["/", "*", "-", "+"].includes(k) ? " op" : k === "=" ? " eq" : "");
+        b.textContent = k;
+        b.onclick = () => {
+          const disp = document.getElementById("calc-disp");
+          const sub = document.getElementById("calc-sub");
+          if (k === "C") { expr = ""; disp.textContent = "0"; sub.textContent = ""; }
+          else if (k === "⌫") { expr = expr.slice(0, -1); disp.textContent = expr || "0"; }
+          else if (k === "=") {
+            try {
+              if (!/^[0-9+\-*/().\s]+$/.test(expr)) throw new Error();
+              const res = Function('"use strict";return (' + expr + ')')();
+              sub.textContent = expr + " =";
+              expr = String(Number(res.toFixed(10)));
+              disp.textContent = expr;
+            } catch { disp.textContent = "Error"; expr = ""; }
+          } else {
+            expr += k;
+            disp.textContent = expr;
+          }
+        };
+        grid.appendChild(b);
+      });
+    }
+
+    /* Task Manager */
+    function mountTaskManager(container) {
+      container.innerHTML = `
+        <div style="padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="set-card" style="margin:0;">
+              <div style="font-size:11.5px;color:var(--text-secondary);">CPU UTILIZATION (WASM)</div>
+              <div id="tm-cpu" style="font-size:22px;font-weight:700;color:var(--accent);">14%</div>
+            </div>
+            <div class="set-card" style="margin:0;">
+              <div style="font-size:11.5px;color:var(--text-secondary);">MEMORY ALLOCATED</div>
+              <div id="tm-ram" style="font-size:22px;font-weight:700;color:#10b981;">184 MB</div>
+            </div>
+          </div>
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);">RUNNING PROCESSES</div>
+          <div id="tm-proc-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+      `;
+      const updateTM = () => {
+        const list = document.getElementById("tm-proc-list");
+        if (!list) return;
+        const cpu = Math.floor(8 + Math.random() * 18);
+        document.getElementById("tm-cpu").textContent = cpu + "%";
+        document.getElementById("tm-ram").textContent = (140 + Object.keys(openWindows).length * 24) + " MB";
+        list.innerHTML = Object.values(openWindows).map(w => {
+          const app = APPS[w.appId];
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
+              <div><strong>${app.icon} ${app.title}</strong> <span style="color:var(--text-secondary);font-family:var(--font-mono);">(PID ${w.pid})</span></div>
+              <button class="btn btn-danger" style="padding:3px 9px;font-size:11.5px;" onclick="closeWindow('${w.appId}'); mountTaskManager(document.getElementById('body-taskmgr'));">End Task</button>
+            </div>
+          `;
+        }).join("");
+      };
+      updateTM();
+      const iv = setInterval(() => {
+        if (!document.getElementById("tm-proc-list")) clearInterval(iv);
+        else updateTM();
+      }, 1500);
+    }
+
+    /* Minesweeper */
+    function mountMinesweeper(container) {
+      const size = 10, minesCount = 14;
+      let board = [], gameOver = false;
+
+      function initGame() {
+        gameOver = false;
+        board = Array.from({ length: size * size }, () => ({ mine: false, rev: false, flag: false, count: 0 }));
+        let placed = 0;
+        while (placed < minesCount) {
+          const idx = Math.floor(Math.random() * board.length);
+          if (!board[idx].mine) { board[idx].mine = true; placed++; }
+        }
+        for (let i = 0; i < board.length; i++) {
+          if (board[i].mine) continue;
+          const r = Math.floor(i / size), c = i % size;
+          let cnt = 0;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr * size + nc].mine) cnt++;
+            }
+          }
+          board[i].count = cnt;
+        }
+        renderBoard();
+      }
+
+      function reveal(idx) {
+        if (gameOver || board[idx].rev || board[idx].flag) return;
+        board[idx].rev = true;
+        if (board[idx].mine) {
+          gameOver = true;
+          board.forEach(cell => { if (cell.mine) cell.rev = true; });
+          renderBoard("💥 Boom! Game Over");
+          return;
+        }
+        if (board[idx].count === 0) {
+          const r = Math.floor(idx / size), c = idx % size;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size) reveal(nr * size + nc);
+            }
+          }
+        }
+        if (board.filter(c => !c.mine && !c.rev).length === 0) {
+          gameOver = true;
+          renderBoard("🎉 You Cleared the Field!");
+          return;
+        }
+        renderBoard();
+      }
+
+      function renderBoard(statusText = `💣 Mines: ${minesCount} (Right-click to Flag)`) {
+        container.innerHTML = `
+          <div style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);font-size:12.5px;">
+            <span>${statusText}</span>
+            <button class="btn" id="mine-reset">🔄 Reset</button>
+          </div>
+          <div class="mine-grid" id="mine-cells"></div>
+        `;
+        document.getElementById("mine-reset").onclick = initGame;
+        const grid = document.getElementById("mine-cells");
+        board.forEach((cell, idx) => {
+          const el = document.createElement("div");
+          el.className = "mine-cell" + (cell.rev ? " revealed" : "") + (cell.rev && cell.mine ? " mine" : "");
+          if (cell.rev) {
+            el.textContent = cell.mine ? "💣" : (cell.count || "");
+          } else if (cell.flag) {
+            el.textContent = "🚩";
+          }
+          el.onclick = () => reveal(idx);
+          el.oncontextmenu = (e) => {
+            e.preventDefault();
+            if (!gameOver && !cell.rev) { cell.flag = !cell.flag; renderBoard(statusText); }
+          };
+          grid.appendChild(el);
+        });
+      }
+
+      initGame();
+    }
+
+    function mountAppContent(appId, container, params) {
+      switch (appId) {
+        case "terminal": mountTerminal(container); break;
+        case "python": mountPythonStudio(container, params); break;
+        case "settings": mountSettings(container); break;
+        case "explorer": mountExplorer(container); break;
+        case "notepad": mountNotepad(container, params); break;
+        case "calc": mountCalculator(container); break;
+        case "taskmgr": mountTaskManager(container); break;
+        case "minesweeper": mountMinesweeper(container); break;
+      }
+    }
+
+    /* =========================================================================
+       9. BOOT INITIALIZATION
+       ========================================================================= */
+    window.addEventListener("DOMContentLoaded", () => {
+      renderDesktopIcons();
+      applyConfig();
+      initPyodideRuntime();
+
+      setTimeout(() => {
+        document.getElementById("boot-screen").classList.add("hidden");
+        openApp("terminal");
+      }, 1150);
+    });
+  </script>
+</body>
+</html>
